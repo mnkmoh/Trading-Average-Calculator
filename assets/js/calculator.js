@@ -1,9 +1,12 @@
 $(document).ready(function() {
     let tradeCount = 1;
+    let exitTradeCount = 0;
     let charts = {
         priceVolume: null,
         volumeDistribution: null,
-        tradeAnalysis: null
+        tradeAnalysis: null,
+        entryExit: null,
+        profitDistribution: null
     };
     
     // Initialize price fetcher
@@ -63,9 +66,73 @@ $(document).ready(function() {
         }
     });
 
-    // Clear all trades
+    // Add new exit trade row
+    $('#addExitTrade').click(function() {
+        exitTradeCount++;
+        const newExitTradeRow = `
+            <div class="exit-trade-row mb-3 p-3 border rounded fade-in" style="background-color: #fff3cd;">
+                <div class="row">
+                    <div class="col-md-4">
+                        <label class="form-label">Exit Volume</label>
+                        <input type="number" step="0.001" class="form-control exit-volume-input" placeholder="Enter exit volume" required>
+                        <small class="form-text text-muted">Tokens sold</small>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Exit Price</label>
+                        <input type="number" step="0.000001" class="form-control exit-price-input" placeholder="Enter exit price" required>
+                        <small class="form-text text-muted">Sale price per token</small>
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <button type="button" class="btn btn-warning remove-exit-trade" title="Remove Exit Trade">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        $('#exitTradesContainer').append(newExitTradeRow);
+        
+        // Initialize tooltips for new elements
+        initializeTooltips();
+    });
+
+    // Remove exit trade row
+    $(document).on('click', '.remove-exit-trade', function() {
+        $(this).closest('.exit-trade-row').fadeOut(300, function() {
+            $(this).remove();
+            exitTradeCount--;
+        });
+    });
+
+    // Clear all exit trades
+    $('#clearExitTrades').click(function() {
+        if (confirm('Are you sure you want to clear all exit trades?')) {
+            $('#exitTradesContainer').empty();
+            exitTradeCount = 0;
+            $('#profitResults').addClass('d-none');
+            $('#profitChartsSection').addClass('d-none');
+        }
+    });
+
+    // Calculate Profit/Loss button
+    $('#calculateProfit').click(function() {
+        const submitBtn = $(this);
+        const originalText = submitBtn.html();
+        
+        // Show loading state
+        submitBtn.html('<span class="loading"></span> Calculating...');
+        submitBtn.prop('disabled', true);
+        
+        // Simulate calculation delay for better UX
+        setTimeout(() => {
+            calculateProfitLoss();
+            submitBtn.html(originalText);
+            submitBtn.prop('disabled', false);
+        }, 800);
+    });
+    // Clear all trades (updated to include exit trades)
     $('#clearAll').click(function() {
-        if (confirm('Are you sure you want to clear all trades?')) {
+        if (confirm('Are you sure you want to clear all trades and exit positions?')) {
             $('#tradesContainer').html(`
                 <div class="trade-row mb-3 p-3 border rounded">
                     <div class="row">
@@ -89,12 +156,19 @@ $(document).ready(function() {
                     </div>
                 </div>
             `);
+            
+            // Clear exit trades
+            $('#exitTradesContainer').empty();
+            
             $('#results').addClass('d-none');
+            $('#profitResults').addClass('d-none');
+            $('#profitChartsSection').addClass('d-none');
             
             // Clear charts
             clearCharts();
             
             tradeCount = 1;
+            exitTradeCount = 0;
             initializeTooltips();
         }
     });
@@ -118,8 +192,8 @@ $(document).ready(function() {
         }, 800);
     });
 
-    // Real-time validation
-    $(document).on('input', '.volume-input, .price-input, .leverage-input', function() {
+    // Real-time validation (updated to include exit trades)
+    $(document).on('input', '.volume-input, .price-input, .leverage-input, .exit-volume-input, .exit-price-input', function() {
         const value = parseFloat($(this).val());
         const field = $(this);
         
@@ -1558,6 +1632,342 @@ $(document).ready(function() {
                 charts[key] = null;
             }
         });
+    }
+
+    // Profit/Loss Calculation Function
+    function calculateProfitLoss() {
+        const tokenName = $('#tokenName').val().trim();
+        
+        if (!tokenName) {
+            showAlert('Please enter a token name before calculating profit/loss.', 'warning');
+            $('#tokenName').focus();
+            return;
+        }
+        
+        // First, calculate entry average if not already done
+        const entryTrades = [];
+        let hasEntryErrors = false;
+        
+        $('.trade-row').each(function(index) {
+            const volume = parseFloat($(this).find('.volume-input').val());
+            const price = parseFloat($(this).find('.price-input').val());
+            const leverage = parseFloat($(this).find('.leverage-input').val()) || 1;
+            
+            if (isNaN(volume) || volume <= 0 || isNaN(price) || price <= 0 || isNaN(leverage) || leverage < 1) {
+                showAlert(`Invalid entry trade data in trade ${index + 1}`, 'danger');
+                hasEntryErrors = true;
+                return;
+            }
+            
+            entryTrades.push({ volume, price, leverage });
+        });
+        
+        if (hasEntryErrors || entryTrades.length === 0) {
+            showAlert('Please fix entry trade data before calculating profit/loss.', 'danger');
+            return;
+        }
+        
+        // Collect exit trades
+        const exitTrades = [];
+        let hasExitErrors = false;
+        
+        $('.exit-trade-row').each(function(index) {
+            const volume = parseFloat($(this).find('.exit-volume-input').val());
+            const price = parseFloat($(this).find('.exit-price-input').val());
+            
+            if (isNaN(volume) || volume <= 0 || isNaN(price) || price <= 0) {
+                showAlert(`Invalid exit trade data in exit ${index + 1}`, 'danger');
+                hasExitErrors = true;
+                return;
+            }
+            
+            exitTrades.push({ volume, price });
+        });
+        
+        if (hasExitErrors) {
+            return;
+        }
+        
+        if (exitTrades.length === 0) {
+            showAlert('Please add at least one exit trade to calculate profit/loss.', 'warning');
+            return;
+        }
+        
+        // Try server-side calculation first, fallback to client-side
+        console.log('Starting profit/loss calculation...');
+        
+        calculateProfitWithAPI(entryTrades, exitTrades)
+            .then(result => {
+                console.log('API profit calculation result:', result);
+                if (result.success) {
+                    displayAPIProfitResults(result.data);
+                    showAlert('Profit/Loss calculated successfully!', 'success');
+                } else {
+                    throw new Error(result.message || 'Server calculation failed');
+                }
+            })
+            .catch(error => {
+                console.warn('API profit calculation failed, using client-side:', error);
+                calculateProfitClientSide(entryTrades, exitTrades);
+            });
+    }
+    
+    function calculateProfitWithAPI(entryTrades, exitTrades) {
+        return fetch('api.php', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                action: 'profit_loss',
+                entry_trades: entryTrades,
+                exit_trades: exitTrades
+            })
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Network response was not ok');
+            }
+            return response.json();
+        });
+    }
+    
+    function calculateProfitClientSide(entryTrades, exitTrades) {
+        // Calculate entry position
+        let totalWeightedValue = 0;
+        let totalEffectiveVolume = 0;
+        
+        entryTrades.forEach(trade => {
+            const effectiveVolume = trade.volume * trade.leverage;
+            totalWeightedValue += effectiveVolume * trade.price;
+            totalEffectiveVolume += effectiveVolume;
+        });
+        
+        const averageEntryPrice = totalWeightedValue / totalEffectiveVolume;
+        
+        // Calculate exit totals
+        let totalExitVolume = 0;
+        let totalExitValue = 0;
+        const processedExitTrades = [];
+        
+        exitTrades.forEach((trade, index) => {
+            totalExitVolume += trade.volume;
+            const exitValue = trade.volume * trade.price;
+            totalExitValue += exitValue;
+            
+            // Calculate allocated cost (proportional to average entry price)
+            const allocatedCost = trade.volume * averageEntryPrice;
+            const profit = exitValue - allocatedCost;
+            const profitPercentage = ((profit / allocatedCost) * 100);
+            
+            processedExitTrades.push({
+                index: index + 1,
+                volume: trade.volume,
+                price: trade.price,
+                exitValue: exitValue,
+                allocatedCost: allocatedCost,
+                profit: profit,
+                profitPercentage: profitPercentage
+            });
+        });
+        
+        // Validate exit volume doesn't exceed entry volume
+        if (totalExitVolume > totalEffectiveVolume) {
+            showAlert(`Exit volume (${totalExitVolume.toLocaleString()}) exceeds total entry volume (${totalEffectiveVolume.toLocaleString()})`, 'danger');
+            return;
+        }
+        
+        // Calculate overall metrics
+        const totalInvestment = totalExitVolume * averageEntryPrice;
+        const totalProfit = totalExitValue - totalInvestment;
+        const profitPercentage = ((totalProfit / totalInvestment) * 100);
+        const remainingVolume = totalEffectiveVolume - totalExitVolume;
+        
+        // Display results
+        displayProfitResults({
+            totalProfit,
+            profitPercentage,
+            totalInvestment,
+            totalExitVolume,
+            remainingVolume,
+            averageEntryPrice,
+            exitTrades: processedExitTrades
+        });
+        
+        showAlert('Profit/Loss calculated successfully! (Client-side calculation)', 'success');
+    }
+    
+    function displayAPIProfitResults(data) {
+        // Convert API data format to display format
+        const displayData = {
+            totalProfit: data.profit_analysis.total_profit,
+            profitPercentage: data.profit_analysis.profit_percentage,
+            totalInvestment: data.profit_analysis.total_investment,
+            totalExitVolume: data.exit_summary.total_exit_volume,
+            remainingVolume: data.exit_summary.remaining_volume,
+            averageEntryPrice: data.entry_position.average_price,
+            exitTrades: data.exit_trades.map(trade => ({
+                index: trade.exit_number,
+                volume: trade.volume,
+                price: trade.price,
+                exitValue: trade.exit_value,
+                allocatedCost: trade.allocated_cost,
+                profit: trade.profit,
+                profitPercentage: trade.profit_percentage
+            }))
+        };
+        
+        displayProfitResults(displayData);
+        
+        // Show additional statistics if available
+        if (data.statistics) {
+            console.log('Profit Statistics:', data.statistics);
+        }
+    }
+    
+    function displayProfitResults(data) {
+        // Update main profit metrics
+        $('#totalProfit').text('$' + data.totalProfit.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        $('#totalProfit').removeClass('text-success text-danger').addClass(data.totalProfit >= 0 ? 'text-success' : 'text-danger');
+        
+        $('#profitPercentage').text(data.profitPercentage.toFixed(2) + '%');
+        $('#totalInvestment').text('$' + data.totalInvestment.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        $('#totalExitVolume').text(data.totalExitVolume.toLocaleString());
+        $('#remainingVolume').text(data.remainingVolume.toLocaleString());
+        
+        // Update exit trades table
+        let tableRows = '';
+        data.exitTrades.forEach(trade => {
+            const profitClass = trade.profit >= 0 ? 'text-success' : 'text-danger';
+            tableRows += `
+                <tr>
+                    <td><strong>Exit ${trade.index}</strong></td>
+                    <td>${trade.volume.toLocaleString()}</td>
+                    <td>$${trade.price.toFixed(6)}</td>
+                    <td>$${trade.exitValue.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+                    <td>$${trade.allocatedCost.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+                    <td class="${profitClass}"><strong>$${trade.profit.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong></td>
+                    <td class="${profitClass}"><strong>${trade.profitPercentage.toFixed(2)}%</strong></td>
+                </tr>
+            `;
+        });
+        $('#exitTradesTable').html(tableRows);
+        
+        // Render profit charts
+        renderProfitCharts(data);
+        
+        // Show profit results section
+        $('#profitResults').removeClass('d-none').addClass('bounce-in');
+        $('#profitChartsSection').removeClass('d-none');
+        
+        // Scroll to profit results
+        $('html, body').animate({
+            scrollTop: $('#profitResults').offset().top - 100
+        }, 500);
+    }
+    
+    function renderProfitCharts(data) {
+        // Entry vs Exit Prices Chart
+        try {
+            const entryExitCtx = document.getElementById('entryExitChart').getContext('2d');
+            
+            if (charts.entryExit) {
+                charts.entryExit.destroy();
+            }
+            
+            charts.entryExit = new Chart(entryExitCtx, {
+                type: 'bar',
+                data: {
+                    labels: data.exitTrades.map(trade => `Exit ${trade.index}`),
+                    datasets: [{
+                        label: 'Entry Price (Avg)',
+                        data: data.exitTrades.map(() => data.averageEntryPrice),
+                        backgroundColor: 'rgba(54, 162, 235, 0.7)',
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        borderWidth: 1
+                    }, {
+                        label: 'Exit Price',
+                        data: data.exitTrades.map(trade => trade.price),
+                        backgroundColor: 'rgba(75, 192, 192, 0.7)',
+                        borderColor: 'rgba(75, 192, 192, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Entry vs Exit Prices Comparison'
+                        },
+                        legend: {
+                            display: true
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: 'Price ($)'
+                            }
+                        }
+                    }
+                }
+            });
+        } catch (error) {
+            console.error('Error creating Entry vs Exit chart:', error);
+        }
+        
+        // Profit Distribution Chart
+        try {
+            const profitDistCtx = document.getElementById('profitDistributionChart').getContext('2d');
+            
+            if (charts.profitDistribution) {
+                charts.profitDistribution.destroy();
+            }
+            
+            const profitColors = data.exitTrades.map(trade => 
+                trade.profit >= 0 ? 'rgba(75, 192, 192, 0.7)' : 'rgba(255, 99, 132, 0.7)'
+            );
+            
+            charts.profitDistribution = new Chart(profitDistCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: data.exitTrades.map(trade => `Exit ${trade.index}`),
+                    datasets: [{
+                        label: 'Profit/Loss ($)',
+                        data: data.exitTrades.map(trade => Math.abs(trade.profit)),
+                        backgroundColor: profitColors,
+                        borderColor: profitColors.map(color => color.replace('0.7', '1')),
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Profit/Loss Distribution by Exit'
+                        },
+                        legend: {
+                            display: true,
+                            position: 'bottom'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const trade = data.exitTrades[context.dataIndex];
+                                    return `${context.label}: $${trade.profit.toFixed(2)} (${trade.profitPercentage.toFixed(2)}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        } catch (error) {
+            console.error('Error creating Profit Distribution chart:', error);
+        }
     }
 
     // Add keyboard shortcut hints

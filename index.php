@@ -115,11 +115,34 @@
                                 </div>
                             </div>
 
+                            <!-- Exit Trades Section -->
+                            <div class="row mb-4" id="exitTradesSection">
+                                <div class="col-12">
+                                    <h6 class="text-warning mb-3">
+                                        <i class="fas fa-sign-out-alt me-2"></i>Exit Trades (Optional)
+                                        <small class="text-muted">Add exit positions to calculate profit/loss</small>
+                                    </h6>
+                                    <div id="exitTradesContainer">
+                                        <!-- Exit trades will be added here dynamically -->
+                                    </div>
+                                    
+                                    <button type="button" id="addExitTrade" class="btn btn-warning mb-3">
+                                        <i class="fas fa-plus me-2"></i>Add Exit Trade
+                                    </button>
+                                    <button type="button" id="clearExitTrades" class="btn btn-outline-warning mb-3 ms-2">
+                                        <i class="fas fa-trash me-2"></i>Clear All Exits
+                                    </button>
+                                </div>
+                            </div>
+
                             <!-- Calculate Button -->
                             <div class="row mb-4">
                                 <div class="col-12 text-center">
                                     <button type="submit" class="btn btn-primary btn-lg">
                                         <i class="fas fa-calculator me-2"></i>Calculate Average Entry
+                                    </button>
+                                    <button type="button" id="calculateProfit" class="btn btn-success btn-lg ms-2">
+                                        <i class="fas fa-chart-line me-2"></i>Calculate Profit/Loss
                                     </button>
                                     <button type="button" id="clearAll" class="btn btn-secondary btn-lg ms-2">
                                         <i class="fas fa-eraser me-2"></i>Clear All
@@ -204,6 +227,75 @@
                                                 </button>
                                             </div>
                                         </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Profit/Loss Results Section -->
+                            <div class="mt-4 d-none" id="profitResults">
+                                <h6 class="text-success mb-3">
+                                    <i class="fas fa-money-bill-wave me-2"></i>Profit/Loss Analysis
+                                </h6>
+                                <div class="row">
+                                    <div class="col-md-3">
+                                        <div class="card bg-light">
+                                            <div class="card-body text-center">
+                                                <h5 class="card-title text-primary">Total Profit/Loss</h5>
+                                                <h3 id="totalProfit" class="text-success">$0.00</h3>
+                                                <small class="text-muted" id="profitPercentage">0%</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <div class="card bg-light">
+                                            <div class="card-body text-center">
+                                                <h5 class="card-title text-primary">Total Investment</h5>
+                                                <h3 id="totalInvestment" class="text-info">$0.00</h3>
+                                                <small class="text-muted">Entry Value</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <div class="card bg-light">
+                                            <div class="card-body text-center">
+                                                <h5 class="card-title text-primary">Exit Volume</h5>
+                                                <h3 id="totalExitVolume" class="text-warning">0</h3>
+                                                <small class="text-muted">Tokens Sold</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <div class="card bg-light">
+                                            <div class="card-body text-center">
+                                                <h5 class="card-title text-primary">Remaining Volume</h5>
+                                                <h3 id="remainingVolume" class="text-secondary">0</h3>
+                                                <small class="text-muted">Still Holding</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Exit Trades Table -->
+                                <div class="mt-4">
+                                    <h6 class="text-warning mb-3">
+                                        <i class="fas fa-table me-2"></i>Exit Trade Details
+                                    </h6>
+                                    <div class="table-responsive">
+                                        <table class="table table-striped table-hover">
+                                            <thead class="table-warning">
+                                                <tr>
+                                                    <th>Exit #</th>
+                                                    <th>Volume</th>
+                                                    <th>Exit Price</th>
+                                                    <th>Exit Value</th>
+                                                    <th>Allocated Cost</th>
+                                                    <th>Profit/Loss</th>
+                                                    <th>P/L %</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="exitTradesTable">
+                                            </tbody>
+                                        </table>
                                     </div>
                                 </div>
                             </div>
@@ -354,6 +446,30 @@
                                             </div>
                                             <div class="card-body">
                                                 <canvas id="tradeAnalysisChart" width="800" height="400"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Profit/Loss Charts Section (shown only when exit trades exist) -->
+                                <div class="row d-none" id="profitChartsSection">
+                                    <div class="col-md-6 mb-4">
+                                        <div class="card">
+                                            <div class="card-header bg-success text-white">
+                                                <h6 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Entry vs Exit Prices</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="entryExitChart" width="400" height="300"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6 mb-4">
+                                        <div class="card">
+                                            <div class="card-header bg-warning text-white">
+                                                <h6 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Profit Distribution</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="profitDistributionChart" width="400" height="300"></canvas>
                                             </div>
                                         </div>
                                     </div>
